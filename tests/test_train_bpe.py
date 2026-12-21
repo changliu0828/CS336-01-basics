@@ -1,6 +1,7 @@
 import json
 import time
 
+
 from .adapters import run_train_bpe
 from .common import FIXTURES_PATH, gpt2_bytes_to_unicode
 
@@ -86,3 +87,14 @@ def test_train_bpe_special_tokens(snapshot):
             "merges": merges,
         },
     )
+
+
+def test_train_bpe_empty_file():
+    input_path = FIXTURES_PATH / "train-bpe-empty.txt"
+    vocab, merges = run_train_bpe(
+        input_path=input_path,
+        vocab_size=1000,
+        special_tokens=["<|endoftext|>"],
+    )
+    assert len(vocab) == 256 + 1
+    assert len(merges) == 0
