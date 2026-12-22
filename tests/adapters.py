@@ -591,4 +591,4 @@ def run_train_bpe(
     """
     from cs336_basics import bpe
 
-    return bpe.run_train_bpe(input_path, vocab_size, special_tokens)
+    return bpe.train_bpe(input_path, vocab_size, special_tokens)

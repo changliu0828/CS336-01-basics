@@ -38,11 +38,9 @@ def _count_pairs(pretoken_counts: dict[tuple[bytes, ...], int]) -> dict[tuple[by
     return pair_counts
 
 
-def _merge(
-    vocab: dict[int, bytes], vocab_size: int, pretoken_counts: dict[tuple[bytes, ...], int]
-) -> list[tuple[bytes, bytes]]:
+def _learn_merge(pretoken_counts: dict[tuple[bytes, ...], int], max_merges: int) -> list[tuple[bytes, bytes]]:
     merges: list[tuple[bytes, bytes]] = []
-    while len(vocab) < vocab_size:
+    while len(merges) < max_merges:
         pair_counts = _count_pairs(pretoken_counts)
         if len(pair_counts) == 0:
             break
@@ -63,16 +61,14 @@ def _merge(
                     i += 1
             new_pretoken_counts[tuple(new_pretoken)] = count
         pretoken_counts = new_pretoken_counts
-        _add_vocab(vocab, selected_pair[0] + selected_pair[1])
-
         merges.append(selected_pair)
     return merges
 
 
-def run_train_bpe(
+def train_bpe(
     input_path: str | os.PathLike[str], vocab_size: int, special_tokens: list[str]
 ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
-    # validate ipput parameters
+    # validate input parameters
     if len(special_tokens) != len(set(special_tokens)):
         raise ValueError(f"special_tokens must be unique, but got {special_tokens}")
     if vocab_size < BYTE_VOCAB_SIZE + len(special_tokens):
@@ -85,5 +81,8 @@ def run_train_bpe(
     with open(input_path, encoding="utf-8") as f:
         text = f.read()
     pretoken_counts = _pretokenize(text, special_tokens)
-    merges = _merge(vocab, vocab_size, pretoken_counts)
-    return (vocab, merges)
+    merges = _learn_merge(pretoken_counts, vocab_size - len(vocab))
+    for merge in merges:
+        _add_vocab(vocab, merge[0] + merge[1])
+
+    return vocab, merges
