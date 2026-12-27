@@ -58,7 +58,7 @@ class Tokenizer:
         return tokens
 
     def decode(self, tokens: list[int]) -> str:
-        raise NotImplementedError("decode is not implemented yet")
+        return b"".join([self.vocab[token] for token in tokens]).decode("utf-8", errors="replace")
 
     def encode_iterable(self, iterable: Iterable[str]) -> Iterable[int]:
         raise NotImplementedError("encode_iterable is not implemented yet")
