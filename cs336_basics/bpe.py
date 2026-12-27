@@ -1,11 +1,42 @@
 import os
 import regex as re
 from itertools import pairwise
+from multiprocessing import Pool 
 
 PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
 BYTE_VOCAB_SIZE = 256
 Pretoken = tuple[bytes, ...]
 Pair = tuple[bytes, bytes]
+
+
+def _find_chunk_boundaries(input_path: str | os.PathLike[str], special_tokens: list[str]) -> list[int]:
+    with open(input_path, "rb") as file:
+        file_size = os.path.getsize(input_path)
+        num_chunks = os.cpu_count() or 1 
+        chunk_size = file_size // num_chunks
+        pre_boundaries = [i * chunk_size for i in range(num_chunks + 1)]
+        pre_boundaries.append(file_size)
+        mini_chunk_size = 4096  # Read ahead by 4k bytes at a time
+        chunk_boundaries = [0]
+        
+        for i in range(1, len(pre_boundaries) - 1):
+            position = pre_boundaries[i]
+            file.seek(position)
+            while position < pre_boundaries[i + 1]:
+                chunk = file.read(mini_chunk_size)
+                found_at = -1
+                for st in special_tokens:
+                    split_special_token = st.encode("utf-8")
+                    found_at = chunk.find(split_special_token)
+                    if found_at != -1:
+                        chunk_boundaries.append(position + found_at)
+                        break
+                if found_at != -1:
+                    break
+                position += mini_chunk_size
+        chunk_boundaries.append(file_size)
+        
+    return sorted(set(chunk_boundaries))
 
 
 def _add_vocab(vocab: dict[int, bytes], token: bytes) -> None:
@@ -21,14 +52,30 @@ def _init_vocab(special_tokens: list[str]) -> dict[int, bytes]:
     return vocab
 
 
-def _pretokenize(text: str, special_tokens: list[str]) -> dict[Pretoken, int]:
+def _pretokenize_chunk(input_path: str | os.PathLike[str], special_tokens: list[str], start: int, end:int) -> dict[Pretoken, int]:
     pretoken_counts: dict[Pretoken, int] = {}
+    with open(input_path, "rb") as file:
+        file.seek(start)
+        text = file.read(end - start).decode("utf-8")
     special_token_pat = "|".join(re.escape(s) for s in special_tokens)
     segments = re.split(pattern=special_token_pat, string=text) if special_token_pat else [text]
     for seg in segments:
         for match in re.finditer(PAT, seg):
             pretoken = tuple(bytes([x]) for x in match.group().encode("utf-8"))
             pretoken_counts[pretoken] = pretoken_counts.get(pretoken, 0) + 1
+    return pretoken_counts
+
+
+
+def _pretokenize(input_path: str | os.PathLike[str], special_tokens: list[str]) -> dict[Pretoken, int]:
+    pretoken_counts: dict[Pretoken, int] = {}
+    chunk_boundaries = _find_chunk_boundaries(input_path, special_tokens)
+    with Pool(processes=os.cpu_count()) as pool:
+        pretoken_counts_chunks = pool.starmap(_pretokenize_chunk, [(input_path, special_tokens, boundary_start, boundary_end) for boundary_start, boundary_end in pairwise(chunk_boundaries)])
+
+    for pretoken_counts_chunk in pretoken_counts_chunks:
+        for pretoken, count in pretoken_counts_chunk.items():
+            pretoken_counts[pretoken] = pretoken_counts.get(pretoken, 0) + count
     return pretoken_counts
 
 
@@ -97,11 +144,14 @@ def train_bpe(
         )
 
     vocab = _init_vocab(special_tokens)
+    print(f"Step 1: Initialized vocab with {len(vocab)} tokens, including {len(special_tokens)} special tokens.")
 
-    with open(input_path, encoding="utf-8") as f:
-        text = f.read()
-    pretoken_counts = _pretokenize(text, special_tokens)
+    # with open(input_path, encoding="utf-8") as f:
+    #     text = f.read()
+    pretoken_counts = _pretokenize(input_path, special_tokens)
+    print(f"Step 2: Pre-tokenized input file and counted {len(pretoken_counts)} unique pre-tokens.")
     merges = _learn_merge(pretoken_counts, vocab_size - len(vocab))
+    print(f"Step 3: Learned {len(merges)} merges to reach the desired vocab size of {vocab_size}.")
     for merge in merges:
         _add_vocab(vocab, merge[0] + merge[1])
 
