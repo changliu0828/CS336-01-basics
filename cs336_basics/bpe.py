@@ -2,7 +2,10 @@ import os
 import regex as re
 from itertools import pairwise
 from multiprocessing import Pool 
+import time
+import logging
 
+logger = logging.getLogger(__name__)
 PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
 BYTE_VOCAB_SIZE = 256
 Pretoken = tuple[bytes, ...]
@@ -142,16 +145,13 @@ def train_bpe(
         raise ValueError(
             f"vocab_size ({vocab_size}) must be at least BYTE_VOCAB_SIZE + len(special_tokens) ({BYTE_VOCAB_SIZE + len(special_tokens)})"
         )
-
+    start_time = time.perf_counter()
     vocab = _init_vocab(special_tokens)
-    print(f"Step 1: Initialized vocab with {len(vocab)} tokens, including {len(special_tokens)} special tokens.")
-
-    # with open(input_path, encoding="utf-8") as f:
-    #     text = f.read()
+    logger.info(f"Step1: finished after {time.perf_counter() - start_time:.1f}s. initialized vocab size:{len(vocab)}")
     pretoken_counts = _pretokenize(input_path, special_tokens)
-    print(f"Step 2: Pre-tokenized input file and counted {len(pretoken_counts)} unique pre-tokens.")
+    logger.info(f"Step2: finished after {time.perf_counter() - start_time:.1f}s. Pre-tokenized input file and counted {len(pretoken_counts)} unique pre-tokens.")
     merges = _learn_merge(pretoken_counts, vocab_size - len(vocab))
-    print(f"Step 3: Learned {len(merges)} merges to reach the desired vocab size of {vocab_size}.")
+    logger.info(f"Step3: finished after {time.perf_counter() - start_time:.1f}s. Learned {len(merges)} merges to reach the desired vocab size of {vocab_size}.")
     for merge in merges:
         _add_vocab(vocab, merge[0] + merge[1])
 

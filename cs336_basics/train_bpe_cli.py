@@ -1,10 +1,11 @@
 import argparse
 import pickle
-
+import logging
 from cs336_basics import bpe
 
 
 def main():
+    logging.basicConfig(level=logging.INFO)
     parser = argparse.ArgumentParser()
     parser.add_argument("input_path", type=str)
     parser.add_argument("output_path", type=str)
