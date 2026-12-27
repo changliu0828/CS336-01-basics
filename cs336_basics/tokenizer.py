@@ -1,8 +1,10 @@
-from cs336_basics.bpe import Pair, Pretoken, PAT
-from typing import Iterable
-import regex as re
-from itertools import pairwise
 import math
+import pickle
+from collections.abc import Iterable, Iterator
+
+import regex as re
+
+from cs336_basics.bpe import PAT, Pair, Pretoken
 
 
 class Tokenizer:
@@ -10,7 +12,9 @@ class Tokenizer:
         self.vocab = vocab.copy()
         self.merges = merges
         self.special_tokens = special_tokens or []
-        self.special_tokens = sorted(self.special_tokens, key=len, reverse=True)  # sort by length to match longest first
+        self.special_tokens = sorted(
+            self.special_tokens, key=len, reverse=True
+        )  # sort by length to match longest first
 
         # if special token is not in vocab, add it to vocab
         for special_token in self.special_tokens:
@@ -60,9 +64,35 @@ class Tokenizer:
     def decode(self, tokens: list[int]) -> str:
         return b"".join([self.vocab[token] for token in tokens]).decode("utf-8", errors="replace")
 
-    def encode_iterable(self, iterable: Iterable[str]) -> Iterable[int]:
-        raise NotImplementedError("encode_iterable is not implemented yet")
+    def encode_iterable(self, iterable: Iterable[str]) -> Iterator[int]:
+        buffer: str = ""
+        special_token_pat = "|".join(re.escape(s) for s in self.special_tokens)
+        special_token_pat = (
+            f"({special_token_pat})" if special_token_pat else ""
+        )  # wrap in parentheses to capture the special tokens
+
+        for text in iterable:
+            buffer += text
+            segments = re.split(pattern=special_token_pat, string=buffer) if special_token_pat else [buffer]
+
+            last_segment = segments[-1]
+            matches = list(re.finditer(PAT, last_segment))
+
+            if matches:
+                last_match = matches[-1]
+                cut_index = len(buffer) - len(last_segment) + last_match.start()
+                if cut_index > 0:
+                    to_encode = buffer[:cut_index]
+                    buffer = buffer[cut_index:]
+                    yield from self.encode(to_encode)
+
+        if buffer:
+            yield from self.encode(buffer)
 
     @classmethod
     def from_files(cls, vocab_path: str, merges_path: str, special_tokens: list[str] | None = None) -> "Tokenizer":
-        raise NotImplementedError("from_file is not implemented yet")
+        with open(vocab_path, "rb") as vocab_file:
+            vocab = pickle.load(vocab_file)
+        with open(merges_path, "rb") as merges_file:
+            merges = pickle.load(merges_file)
+        return Tokenizer(vocab=vocab, merges=merges, special_tokens=special_tokens)

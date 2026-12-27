@@ -1,9 +1,10 @@
+import logging
 import os
-import regex as re
+import time
 from itertools import pairwise
 from multiprocessing import Pool
-import time
-import logging
+
+import regex as re
 
 logger = logging.getLogger(__name__)
 PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
