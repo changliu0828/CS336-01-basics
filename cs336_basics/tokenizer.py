@@ -1,6 +1,7 @@
 import math
 import pickle
 from collections.abc import Iterable, Iterator
+from typing import Self
 
 import regex as re
 
@@ -90,9 +91,9 @@ class Tokenizer:
             yield from self.encode(buffer)
 
     @classmethod
-    def from_files(cls, vocab_path: str, merges_path: str, special_tokens: list[str] | None = None) -> "Tokenizer":
+    def from_files(cls, vocab_path: str, merges_path: str, special_tokens: list[str] | None = None) -> Self:
         with open(vocab_path, "rb") as vocab_file:
             vocab = pickle.load(vocab_file)
         with open(merges_path, "rb") as merges_file:
             merges = pickle.load(merges_file)
-        return Tokenizer(vocab=vocab, merges=merges, special_tokens=special_tokens)
+        return cls(vocab=vocab, merges=merges, special_tokens=special_tokens)

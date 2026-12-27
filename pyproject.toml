@@ -40,7 +40,7 @@ addopts = "-s"
 
 [tool.ruff]
 line-length = 120
-extend-exclude = ["cs336_basics/pretokenization_example.py"]
+extend-exclude = ["cs336_basics/pretokenization_example.py", "tests"]
 
 [tool.ruff.lint.extend-per-file-ignores]
 # Also ignore `E402` in all `__init__.py` files.
