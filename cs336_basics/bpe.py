@@ -1,7 +1,7 @@
 import os
 import regex as re
 from itertools import pairwise
-from multiprocessing import Pool 
+from multiprocessing import Pool
 import time
 import logging
 
@@ -15,13 +15,13 @@ Pair = tuple[bytes, bytes]
 def _find_chunk_boundaries(input_path: str | os.PathLike[str], special_tokens: list[str]) -> list[int]:
     with open(input_path, "rb") as file:
         file_size = os.path.getsize(input_path)
-        num_chunks = os.cpu_count() or 1 
+        num_chunks = os.cpu_count() or 1
         chunk_size = file_size // num_chunks
         pre_boundaries = [i * chunk_size for i in range(num_chunks + 1)]
         pre_boundaries.append(file_size)
         mini_chunk_size = 4096  # Read ahead by 4k bytes at a time
         chunk_boundaries = [0]
-        
+
         for i in range(1, len(pre_boundaries) - 1):
             position = pre_boundaries[i]
             file.seek(position)
@@ -38,7 +38,7 @@ def _find_chunk_boundaries(input_path: str | os.PathLike[str], special_tokens: l
                     break
                 position += mini_chunk_size
         chunk_boundaries.append(file_size)
-        
+
     return sorted(set(chunk_boundaries))
 
 
@@ -55,7 +55,9 @@ def _init_vocab(special_tokens: list[str]) -> dict[int, bytes]:
     return vocab
 
 
-def _pretokenize_chunk(input_path: str | os.PathLike[str], special_tokens: list[str], start: int, end:int) -> dict[Pretoken, int]:
+def _pretokenize_chunk(
+    input_path: str | os.PathLike[str], special_tokens: list[str], start: int, end: int
+) -> dict[Pretoken, int]:
     pretoken_counts: dict[Pretoken, int] = {}
     with open(input_path, "rb") as file:
         file.seek(start)
@@ -69,12 +71,17 @@ def _pretokenize_chunk(input_path: str | os.PathLike[str], special_tokens: list[
     return pretoken_counts
 
 
-
 def _pretokenize(input_path: str | os.PathLike[str], special_tokens: list[str]) -> dict[Pretoken, int]:
     pretoken_counts: dict[Pretoken, int] = {}
     chunk_boundaries = _find_chunk_boundaries(input_path, special_tokens)
     with Pool(processes=os.cpu_count()) as pool:
-        pretoken_counts_chunks = pool.starmap(_pretokenize_chunk, [(input_path, special_tokens, boundary_start, boundary_end) for boundary_start, boundary_end in pairwise(chunk_boundaries)])
+        pretoken_counts_chunks = pool.starmap(
+            _pretokenize_chunk,
+            [
+                (input_path, special_tokens, boundary_start, boundary_end)
+                for boundary_start, boundary_end in pairwise(chunk_boundaries)
+            ],
+        )
 
     for pretoken_counts_chunk in pretoken_counts_chunks:
         for pretoken, count in pretoken_counts_chunk.items():
@@ -149,9 +156,13 @@ def train_bpe(
     vocab = _init_vocab(special_tokens)
     logger.info(f"Step1: finished after {time.perf_counter() - start_time:.1f}s. initialized vocab size:{len(vocab)}")
     pretoken_counts = _pretokenize(input_path, special_tokens)
-    logger.info(f"Step2: finished after {time.perf_counter() - start_time:.1f}s. Pre-tokenized input file and counted {len(pretoken_counts)} unique pre-tokens.")
+    logger.info(
+        f"Step2: finished after {time.perf_counter() - start_time:.1f}s. Pre-tokenized input file and counted {len(pretoken_counts)} unique pre-tokens."
+    )
     merges = _learn_merge(pretoken_counts, vocab_size - len(vocab))
-    logger.info(f"Step3: finished after {time.perf_counter() - start_time:.1f}s. Learned {len(merges)} merges to reach the desired vocab size of {vocab_size}.")
+    logger.info(
+        f"Step3: finished after {time.perf_counter() - start_time:.1f}s. Learned {len(merges)} merges to reach the desired vocab size of {vocab_size}."
+    )
     for merge in merges:
         _add_vocab(vocab, merge[0] + merge[1])
 
